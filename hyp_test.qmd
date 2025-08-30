@@ -1,0 +1,140 @@
+---
+title: "Hypothesis testing"
+
+format:
+  html:
+    embed-resources: true
+---
+
+#### Members: Xun Lei, Chenxi Guo, Linjin He, Xun Lei, Xiaoya Meng, Yuxi Shen
+
+```{r}
+library(dplyr)
+library(ggplot2)
+data <- read.csv("student/d3_data.csv")
+```
+
+
+## T-test: Difference between Final Grade Distribution for students living in Rural/Urban areas.
+- Null hypothesis: There is no significant difference in the final grades (G3) between students living in rural areas (group R) and urban areas (group U).
+- Alternative hypothesis: There is significant difference in the final grades (G3) between students living in rural areas (group R) and urban areas (group U).
+
+**Interpretation: The Two Sample t-test resulted in a test statistic of t = -3.7384, with a p-value = 0.0002. Since the p-value is much smaller than the typical significance level of 0.05, we reject the null hypothesis. This suggests that there is a statistically significant difference in the mean final grades between students living in rural and urban areas.**
+```{r}
+# t test: address and G3
+t_test_result <- t.test(G3 ~ address, data)
+t_test_result
+```
+
+## Chi-square test: Family Educational Support and Final Grade
+
+```{r}
+# Chi-square test: paid and G3
+# G3 devided into pass and fail
+# The range of grades is between 0 and 20, so we set 10 as evaluation bar as low grade or high grade
+data <- data %>%
+  mutate(G3_category = ifelse(G3 >= 10, "pass", "fail"))
+
+contingency_table <- table(data$paid, data$G3_category)
+print(contingency_table)
+```
+
+- Null Hypothesis: Family educational support (paid) is independent from students' final grade categories (G3_category).
+- Alternative Hypothesis: Family educational support (paid) is independent from students' final grade categories (G3_category).
+
+**Interpretation: The Chi-square test yielded a test statistic of X² = 4.08 with df = 1 and a p-value = 0.0434. Since the p-value is less than the standard significance level of 0.05, we reject the null hypothesis. This indicates a statistically significant association between receiving family educational support (paid) and the likelihood of passing or failing.**
+
+```{r}
+chi_sq_result <- chisq.test(contingency_table)
+print(chi_sq_result)
+```
+
+### Distribution of Pass/Fail Status by Family Additional Support on Education
+```{r}
+# plot the result
+ggplot(data, aes(x = paid, fill = G3_category)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Relationship between Paid Courses and G3 Outcome",
+    x = "Paid Courses",
+    y = "Proportion",
+    fill = "G3 Category"
+  ) +
+  theme_minimal()
+
+```
+
+## Chi-square test and correlation test between parents’ educational backgrounds and average score of students
+```{r}
+family_data <- data[, c("famsize", "Pstatus", "Medu", "Fedu","Mjob", "Fjob" ,"G1", "G2", "G3")]
+family_data["avg_G"] <- round((data$G1 + data$G2 + data$G3) / 3)
+family_data["parent_edu"] <- round((data$Medu + data$Fedu) / 3)
+```
+
+We expect students whose parents have higher educational levels to perform better across all tests, as these students may have developed strong study habits conducive to academic success. In this chi-square test:
+
+- Null hypothesis: Parents' educational level is independent of average grades. 
+- Alternative hypothesis: Parents' educational level is not independent of average grades.
+
+**Interpretations: The P-value is smaller than 0.05, suggesting that we should reject the null hypothesis so that parents' educational levels are probably not independent from students' average grades.**
+```{r}
+edu_mean_g_table <- table(family_data$parent_edu, family_data$avg_G)
+print(edu_mean_g_table)
+chisq.test(edu_mean_g_table)
+```
+
+## Monte Carlo Analysis 
+
+```{r}
+# Simulation and Monte Carlo Analysis
+# Assessing the effect of improving academic performance under the assumption of increased family support (famsup):
+
+simulate_scores <- function(data, boost_prob = 0.3, boost_increase = 2) {
+  simulated_data <- data
+  simulated_data$G3_simulated <- ifelse(
+    simulated_data$famsup == "yes" & runif(nrow(data)) < boost_prob,
+    simulated_data$G3 + boost_increase,
+    simulated_data$G3
+  )
+  return(simulated_data)
+}
+
+# run simulation
+simulated_data <- simulate_scores(data)
+
+comparison_data <- simulated_data %>%
+  select(G3, G3_simulated) %>%
+  tidyr::pivot_longer(cols = everything(), names_to = "type", values_to = "score") %>%
+  mutate(type = ifelse(type == "G3", "Original", "Simulated"))
+
+# plot the comparison
+ggplot(comparison_data, aes(x = score, fill = type)) +
+  geom_histogram(position = "identity", alpha = 0.6, binwidth = 1, color = "black") +
+  theme_minimal() +
+  labs(
+    title = "Comparison of Original and Simulated G3 Scores",
+    x = "Final Grade (G3)",
+    y = "Count",
+    fill = "Score Type"
+  ) +
+  scale_fill_manual(values = c("Original" = "blue", "Simulated" = "green"))
+
+original_stats <- simulated_data %>%
+  summarize(
+    mean_original = mean(G3, na.rm = TRUE),
+    sd_original = sd(G3, na.rm = TRUE)
+  )
+
+simulated_stats <- simulated_data %>%
+  summarize(
+    mean_simulated = mean(G3_simulated, na.rm = TRUE),
+    sd_simulated = sd(G3_simulated, na.rm = TRUE)
+  )
+
+original_stats
+simulated_stats
+t_test_simulated <- t.test(simulated_data$G3, simulated_data$G3_simulated, paired = TRUE)
+t_test_simulated
+```
+
+

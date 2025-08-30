@@ -1,0 +1,191 @@
+---
+title: "Project"
+Author: Firstname Lastname
+output: html
+---
+
+```{r}
+d1<-read.table("student_data/student-mat.csv",sep=";",header=TRUE)
+d2<-read.table("student_data/student-por.csv",sep=";",header=TRUE)
+d1 <- d1[, colnames(d2)]
+d3 <- rbind(d1, d2)
+colnames(d3)
+write.csv(d3, "d3_data.csv", row.names = FALSE)
+```
+
+```{r}
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(corrplot)
+
+ggplot(d3, aes(x = studytime)) +
+  geom_histogram(binwidth = 1, fill = "lightcoral", color = "black", alpha = 0.7) +
+  theme_minimal() +
+  labs(title = "Distribution of Study Time", x = "Study Time", y = "Frequency")
+
+# calculate correlation matrix
+correlation_matrix <- cor(d3[sapply(d3, is.numeric)])
+# use corrplot to display correlation matrix
+corrplot(correlation_matrix, method = "color", 
+         type = "upper", 
+         tl.col = "black", tl.srt = 45, 
+         col = colorRampPalette(c("blue", "white", "red"))(200),
+         title = "Correlation Matrix of D3 Dataset")
+```
+
+```{r}
+# t test: address and G3
+t_test_result <- t.test(G3 ~ address, data = d3)
+t_test_result
+```
+
+```{r}
+# Chi-square test: paid and G3
+# G3 devided into pass and fail
+d3 <- d3 %>%
+  mutate(G3_category = ifelse(G3 >= 10, "pass", "fail"))
+
+contingency_table <- table(d3$paid, d3$G3_category)
+print(contingency_table)
+# Chi-square test
+chi_sq_result <- chisq.test(contingency_table)
+print(chi_sq_result)
+
+# plot the result
+ggplot(d3, aes(x = paid, fill = G3_category)) +
+  geom_bar(position = "fill") +
+  labs(
+    title = "Relationship between Paid Courses and G3 Outcome",
+    x = "Paid Courses",
+    y = "Proportion",
+    fill = "G3 Category"
+  ) +
+  theme_minimal()
+
+```
+
+
+
+```{r}
+# Simulation and Monte Carlo Analysis
+# Assessing the effect of improving academic performance under the assumption of increased family support (famsup):
+library(dplyr)
+library(ggplot2)
+library(dplyr)
+library(ggplot2)
+
+simulate_scores <- function(data, boost_prob = 0.3, boost_increase = 2) {
+  simulated_data <- data
+  simulated_data$G3_simulated <- ifelse(
+    simulated_data$famsup == "yes" & runif(nrow(data)) < boost_prob,
+    simulated_data$G3 + boost_increase,
+    simulated_data$G3
+  )
+  return(simulated_data)
+}
+
+# run simulation
+simulated_data <- simulate_scores(d3)
+
+comparison_data <- simulated_data %>%
+  select(G3, G3_simulated) %>%
+  tidyr::pivot_longer(cols = everything(), names_to = "type", values_to = "score") %>%
+  mutate(type = ifelse(type == "G3", "Original", "Simulated"))
+
+# plot the comparison
+ggplot(comparison_data, aes(x = score, fill = type)) +
+  geom_histogram(position = "identity", alpha = 0.6, binwidth = 1, color = "black") +
+  theme_minimal() +
+  labs(
+    title = "Comparison of Original and Simulated G3 Scores",
+    x = "Final Grade (G3)",
+    y = "Count",
+    fill = "Score Type"
+  ) +
+  scale_fill_manual(values = c("Original" = "blue", "Simulated" = "green"))
+
+original_stats <- simulated_data %>%
+  summarize(
+    mean_original = mean(G3, na.rm = TRUE),
+    sd_original = sd(G3, na.rm = TRUE)
+  )
+
+simulated_stats <- simulated_data %>%
+  summarize(
+    mean_simulated = mean(G3_simulated, na.rm = TRUE),
+    sd_simulated = sd(G3_simulated, na.rm = TRUE)
+  )
+
+original_stats
+simulated_stats
+t_test_simulated <- t.test(simulated_data$G3, simulated_data$G3_simulated, paired = TRUE)
+t_test_simulated
+```
+
+
+```{r}
+library(ggplot2)
+library(reshape2)
+library(corrplot)
+print(colnames(d3))
+str(d3)
+# convert character columns to factors
+d3[] <- lapply(d3, function(x) if (is.character(x)) as.factor(x) else x)
+# check variable types
+str(d3)
+```
+
+Model Code and Analysis
+```{r}
+library(ggplot2)
+library(caret)
+library(nnet) 
+library(reshape2)
+set.seed(123)
+variables <- c('traveltime', 'studytime', 'failures', 'address', 'schoolsup','famsup','paid','reason','higher','absences', 'internet', 'Dalc', 'G3')
+# extract selected variables
+data_selected <- d3[variables]
+```
+
+```{r}
+# convert G3 to categorical
+data_selected$G3_category <- cut(data_selected$G3, 
+                      breaks = c(-Inf, 10, 15, Inf), 
+                      labels = c("Low", "Medium", "High"))
+
+# convert to factor
+data_selected$G3_category <- as.factor(data_selected$G3_category)
+table(data_selected$G3_category)
+# divide data into training and testing sets
+
+trainIndex <- createDataPartition(data_selected$G3_category, p = 0.8, list = FALSE)
+trainData <- data_selected[trainIndex, ]
+testData <- data_selected[-trainIndex, ]
+# create multinomial logistic regression model
+logit_model <- multinom(G3_category ~ traveltime + studytime + failures + address + schoolsup + famsup + paid + reason + higher + absences + internet + Dalc, 
+                        data = trainData)
+
+summary(logit_model)
+
+# predict on test data
+predictions <- predict(logit_model, testData)
+
+conf_matrix <- confusionMatrix(predictions, testData$G3_category)
+print(conf_matrix)
+
+conf_matrix <- table(Actual = testData$G3_category, Predicted = predictions)
+
+conf_matrix_melted <- melt(conf_matrix)
+ggplot(conf_matrix_melted, aes(x = Actual, y = Predicted, fill = value)) +
+  geom_tile() +
+  scale_fill_gradient(low = "white", high = "blue") +
+  labs(title = "Confusion Matrix", x = "true values", y = "predicted values", fill = "count") +
+  theme_minimal()
+# compare predictions with actual
+comparison <- data.frame(Actual = testData$G3_category, 
+                         Predicted = predictions)
+# extract coefficients
+coefficients <- summary(logit_model)$coefficients
+print(coefficients)
+```

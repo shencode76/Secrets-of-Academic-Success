@@ -1,0 +1,254 @@
+---
+title: "Student Performance Analysis"
+author: "Yuxi Shen"
+output:
+  html_document:
+    embed_resources: true
+---
+
+```{r}
+library(tidyverse)
+library(mvtnorm)
+library(plotly)
+library(MASS)
+library(ggplot2)
+library(dbplyr)
+```
+
+```{r}
+df <- read.csv("student/d3_data.csv")
+
+head(df)
+```
+
+## Visualization: relationship between parents' educational level and Students' Final Grade performance
+- Medu - mother's education (numeric: 0 - none,  1 - primary education (4th grade), 2 â€“ 5th to 9th grade, 3 â€“ secondary education or 4 â€“ higher education)
+
+- Fedu - father's education (numeric: 0 - none,  1 - primary education (4th grade), 2 â€“ 5th to 9th grade, 3 â€“ secondary education or 4 â€“ higher education)
+
+This heatmap explores whether students with higher-educated parents tend to perform better academically. The darker the color of a block, the higher the average final exam score (G3) for students whose parents share the corresponding education levels. Each block represents the mean G3 score, calculated based on combinations of the mother's and father's education levels. This visualization highlights patterns in academic performance relative to parental education. From the plot below, the block of students with the highest mean G3 score is the group of students having a father who received 5th to 9th grade and a mother who had no educational degree. The result may suggest that students who cannot receive academic support from parents would work harder to achieve academic success. On the other hand, the group of students who perform worst is the one whose mother received primary education and whose father received secondary education.
+
+Whose educational level has more significant effects on academic success, mothers' or fathers' educational levels? What about the stability of academic performance in three exams? 
+
+```{r}
+
+heatmap_data <- df %>%
+  group_by(Fedu, Medu) %>%
+  summarise(mean_G3 = mean(G3, na.rm = TRUE), .groups = "drop")
+
+# Plot the heatmap
+ggplot(heatmap_data, aes(x = Fedu, y = Medu, fill = mean_G3)) +
+  geom_tile(color = "white") +
+  scale_fill_gradient(low = "lightblue", high = "darkblue", name = "Average G3") +
+  labs(
+    title = "Heatmap of Parental Education vs. Average Final Grade",
+    x = "Father's Education Level",
+    y = "Mother's Education Level"
+  ) +
+  theme_minimal() 
+
+```
+
+
+## Visualization: Box plot of effects of levels of alcohol consumptions on Grades
+- Dalc - workday alcohol consumption (numeric: from 1 - very low to 5 - very high)
+- Walc - weekend alcohol consumption (numeric: from 1 - very low to 5 - very high)
+
+From the two plots, we observe that there are no significant differences in the variance of final grades (G3) among students with varying levels of alcohol consumption, whether on weekdays (Dalc) or weekends (Walc). However, a general trend emerges: students who consume very low levels of alcohol—on either weekdays or weekends—tend to achieve higher average final grades compared to their peers who consume more alcohol. Moreover, the groups of students who have high or very high consumption of alcohol during weekends have higher variability of grades.
+```{r}
+ggplot(df, aes(x = factor(Dalc), y = G3))  +
+  geom_boxplot(fill = "lightblue", color = "darkblue", outlier.color = "red", outlier.size = 2) +
+  labs(
+    title = "Box Plot of Final Grades vs. Weekday Alcohol Consumption",
+    x = "Weekday Alcohol Consumption (Dalc)",
+    y = "Final Grade (G3)"
+  ) +
+  theme_minimal()
+
+# Box plot for weekend alcohol consumption (Walc)
+ggplot(df, aes(x = factor(Walc), y = G3)) +
+  geom_boxplot(fill = "lightgreen", color = "darkgreen", outlier.color = "red", outlier.size = 2) +
+  labs(
+    title = "Box Plot of Final Grades vs. Weekend Alcohol Consumption",
+    x = "Weekend Alcohol Consumption (Walc)",
+    y = "Final Grade (G3)"
+  ) +
+  theme_minimal()
+```
+
+## Visualization: Violin plot of family relationship quality and Final grades
+- famrel - quality of family relationships (numeric: from 1 - very bad to 5 - excellent)
+
+
+The violin plot shows the distribution of final grades for each level of family relationship quality. Wider sections indicate more students with grades in that range. The box plot overlay highlights the median grades and interquartile ranges. The average final grades for each level of family relationship quality are similar, but the plot suggests that the variance in grades among students who rate their family relationships as "good" or "excellent" is larger compared to those who consider their family relationships to be poor. This trend may reflect *social desirability* bias, as individuals might be inclined to present their family relationships more positively than they truly perceive. 
+
+
+Tricia Gower, Julie Pham, Ernest N. Jouriles, David Rosenfield, Holly J. Bowen, *Cognitive biases in perceptions of posttraumatic growth: A systematic review and meta-analysis*, Clinical Psychology Review, Volume 94, 2022, 102159, ISSN 0272-7358 (https://doi.org/10.1016/j.cpr.2022.102159)
+```{r}
+ggplot(df, aes(x = factor(famrel), y = G3)) +
+  geom_violin() +
+  geom_boxplot(width = 0.1, fill='gray', outlier.shape = NA) +
+  labs(
+    title = "Violin Plot: Quality of Family Relationships vs. Final Grades",
+    x = "Quality of Family Relationships (famrel)",
+    y = "Final Grades (G3)"
+  ) +
+  theme_minimal()
+```
+
+# Hypothesis Testing: Family Relationship 
+famsize, Pstatus, Medu, Fedu, Mjob, Fjob
+We aim to explore the family factors associated with students' performance in this dataset. Specifically, we examine factors such as family size, parental status, the educational levels of both mothers and fathers, and parents' occupations to conduct hypothesis testing.
+
+
+First, we are interested in understanding the relationships between these factors. For example, is there an association between  parents' occupation and their educational level? To test this, we will conduct a Chi-square test to evaluate our hypothesis.
+
+Additionally, we hypothesize that students whose parents have higher educational levels may perform better across all tests, as these students may have developed strong study habits conducive to academic success, and we computed a avg_G column, which is the mean of three grades together for each of the student. Furthermore, we are curious whether students with parents who are teachers tend to perform better, as it is reasonable to assume that teacher-parents may provide additional academic support outside of class.
+
+```{r}
+selected_data <- df[, c("famsize", "Pstatus", "Medu", "Fedu", "G1", "G2", "G3")]
+selected_data$famsize <- as.numeric(factor(selected_data$famsize, levels = c("LE3", "GT3")))
+selected_data$Pstatus <- as.numeric(factor(selected_data$Pstatus, levels = c("A", "T")))
+cor_matrix <- cor(selected_data, use = "complete.obs")
+print(cor_matrix)
+library(corrplot)
+corrplot(cor_matrix, method = "color")
+```
+
+```{r}
+family_data <- df[, c("famsize", "Pstatus", "Medu", "Fedu","Mjob", "Fjob" ,"G1", "G2", "G3")]
+head(family_data)
+```
+
+Distribution of Mother educational level(ranging from 0 to 4) and Mother's jobs
+```{r}
+mother_table <- table(family_data$Medu, family_data$Mjob)
+print(mother_table)
+```
+
+Distribution of Father educational level(ranging from 0 to 4) and Father's jobs
+
+```{r}
+father_table <- table(family_data$Fedu, family_data$Fjob)
+print(father_table)
+```
+Chi-square test of mothers' jobs and mothers' educational levels
+Null hypothesis: Mothers' jobs and mothers' educational levels are independent. 
+Alternative hypothesis: Mothers' jobs and mothers' educational levels are not independent.
+```{r}
+chisq.test(mother_table)
+```
+
+Chi-square test of fathers' jobs and fathers' educational levels
+```{r}
+chisq.test(father_table)
+```
+**Interpretations: The p-value is much smaller than a general critical value as 0.05, which suggests that we have confidence to reject the null hypothesis, and the two variables are not independent from each other. At the same time, the chi-square score for both test are large, so they also suggest that the observed and expected values are quite different, indicating a possible association between the two variables (i.e. educational level and jobs).**
+
+```{r}
+family_data["avg_G"] <- round((df$G1 + df$G2 + df$G3) / 3)
+family_data["parent_edu"] <- round((df$Medu + df$Fedu) / 3)
+head(family_data)
+```
+
+We expect students whose parents have higher educational levels to perform better across all tests, as these students may have developed strong study habits conducive to academic success. In this chi-square test:
+
+- Null hypothesis: Parents' educational level is independent of average grades. 
+- Alternative hypothesis: Parents' educational level is not independent of average grades.
+
+**Interpretations: The P-value is smaller than 0.05, suggesting that we should reject the null hypothesis so that parents' educational levels are probably not independent from students' average grades.**
+```{r}
+edu_mean_g_table <- table(family_data$parent_edu, family_data$G3)
+chisq.test(edu_mean_g_table)
+```
+
+**Interpretations: Although the chi-square test suggests that students' average grades are not independent from parents' educational level, the Pearson correlation test suggests that the correlation(0.207555) between the variable and the result is not strong.**
+```{r}
+cor.test(family_data$parent_edu, family_data$G3, method = "pearson")
+
+```
+
+
+```{r}
+names(df)
+```
+```{r}
+cor.test(family_data$famsize, family_data$avg_G, method = "pearson")
+```
+
+
+```{r}
+model <- lm(G3 ~ ., data = df)
+
+# Summarize the model
+summary(model)
+```
+
+
+We evaluate the high or low of grades based the median of the G3 scores. 
+```{r}
+avg_g3 <-  median(df$G3)
+df$G3_binary <- ifelse(df$G3 >= avg_g3, 1, 0)  # High (1) or Low (0)
+df$G3_binary <- factor(df$G3_binary, levels = c(0, 1))  # Ensure it's a factor
+
+# Confirm the distribution of the new binary target
+table(df$G3_binary)
+```
+
+
+```{r}
+model <- glm(G3_binary ~ activities + traveltime + internet + freetime, 
+             data = df, 
+             family = binomial)
+
+# Summarize the model
+summary(model)
+```
+
+
+Interpretation: 
+Activities (activitiesyes)(p-value = 0.24) Participation in activities has a positive but non-significant effect on the likelihood of high grades.
+Travel Time (traveltime) (p=0.00218): Travel time has a significant negative effect. For each unit increase, the odds of achieving high grades decrease by approximately 24%.
+Internet Access (internetyes) (p=0.00955): Access to the internet significantly increases the likelihood of high grades, with odds increasing by about 51%.
+Free Time (freetime) (p=0.00499): Free time has a significant negative effect; each additional unit of free time decreases the odds of high grades by about 16%.
+
+# make predictions 
+```{r}
+# Predict probabilities
+pred_probs <- predict(model, newdata = test_data, type = "response")
+
+# Convert probabilities to binary predictions (threshold = 0.5)
+predictions <- ifelse(pred_probs > 0.5, 1, 0)
+```
+
+
+6. Evaluate the Model
+Assess the performance using a confusion matrix, accuracy, and other metrics.
+```{r}
+# Confusion matrix
+actual <- test_data$G3_binary
+confusion_matrix <- table(Predicted = predictions, Actual = actual)
+print(confusion_matrix)
+
+# Calculate accuracy
+accuracy <- sum(diag(confusion_matrix)) / sum(confusion_matrix)
+cat("Accuracy:", accuracy, "\n")
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

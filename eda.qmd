@@ -1,0 +1,156 @@
+---
+title: "Explorative Data Analysis "
+
+format:
+  html:
+    embed-resources: true
+---
+
+#### Members: Xun Lei, Chenxi Guo, Linjin He, Xun Lei, Xiaoya Meng, Yuxi Shen
+
+```{r}
+# install.packages("ggplot2")
+library(ggplot2)
+library(corrplot)
+```
+
+## Combine datasets
+```{r}
+d1<-read.table("student/student-mat.csv",sep=";",header=TRUE)
+d2<-read.table("student/student-por.csv",sep=";",header=TRUE)
+d1 <- d1[, colnames(d2)]
+d3 <- rbind(d1, d2)
+colnames(d3)
+write.csv(d3, "student/d3_data.csv", row.names = FALSE)
+```
+
+```{r}
+data <- read.csv("student/d3_data.csv")
+head(data)
+```
+
+## Visualization: Distribution of study time 
+
+*studytime - weekly study time (numeric: 1 - <2 hours, 2 - 2 to 5 hours, 3 - 5 to 10 hours, or 4 - >10 hours)*
+
+We created a histogram to examine the distribution of study time (studytime) among students. The bars represent the frequency of students falling into different study time categories. This visualization helps us understand the variability in study habits and identify common study time patterns within the dataset.
+```{r}
+ggplot(data, aes(x = studytime)) +
+  geom_histogram(binwidth = 1, fill = "lightcoral", color = "black", alpha = 0.7) +
+  theme_minimal() +
+  labs(title = "Distribution of Study Time", x = "Study Time", y = "Frequency")
+
+```
+## Visualization: Distribution of travel time
+
+*traveltime - home to school travel time (numeric: 1 - <15 min., 2 - 15 to 30 min., 3 - 30 min. to 1 hour, or 4 - >1 hour)*
+
+We generated a bar plot to explore the relationship between school travel time (traveltime) and final grades (G3). Each bar represents the average final grade for a specific travel time category, allowing us to observe how travel time might influence academic performance. This visualization highlights potential patterns or trends in the data.
+```{r}
+# Bar Plot: Impact of traveltime on final grades
+ggplot(data, aes(x = traveltime, y = G3, fill = traveltime)) +
+  stat_summary(fun = mean, geom = "bar", position = "dodge") +
+  labs(title = "Final Grades by School Travel Time", 
+       x = "School Travel Time (traveltime)", 
+       y = "Mean Final Grades (G3)") +
+  theme_minimal()
+```
+
+
+## Visualization: Box plot of effects of levels of alcohol consumptions on Grades
+*- Dalc - workday alcohol consumption (numeric: from 1 - very low to 5 - very high)*
+
+*- Walc - weekend alcohol consumption (numeric: from 1 - very low to 5 - very high)*
+
+From the two plots, we observe that there are no significant differences in the variance of final grades (G3) among students with varying levels of alcohol consumption, whether on weekdays (Dalc) or weekends (Walc). However, a general trend emerges: students who consume very low levels of alcohol—on either weekdays or weekends—tend to achieve higher average final grades compared to their peers who consume more alcohol. Moreover, the groups of students who have high or very high consumption of alcohol during weekends have higher variability of grades.
+
+```{r}
+ggplot(data, aes(x = factor(Dalc), y = G3))  +
+  geom_boxplot(fill = "lightblue", color = "darkblue", outlier.color = "red", outlier.size = 2) +
+  labs(
+    title = "Box Plot of Final Grades vs. Weekday Alcohol Consumption",
+    x = "Weekday Alcohol Consumption (Dalc)",
+    y = "Final Grade (G3)"
+  ) +
+  theme_minimal()
+```
+
+
+```{r}
+# Box plot for weekend alcohol consumption (Walc)
+ggplot(data, aes(x = factor(Walc), y = G3)) +
+  geom_boxplot(fill = "lightgreen", color = "darkgreen", outlier.color = "red", outlier.size = 2) +
+  labs(
+    title = "Box Plot of Final Grades vs. Weekend Alcohol Consumption",
+    x = "Weekend Alcohol Consumption (Walc)",
+    y = "Final Grade (G3)"
+  ) +
+  theme_minimal()
+```
+
+## Relationship between number of absences and grades 
+
+*absences - number of school absences (numeric: from 0 to 93)*
+
+This plot is a scatterplot showing the relationship between the number of absences and grades, with a fitted trend line indicating a slight negative correlation.
+```{r}
+ggplot(data, aes(x = absences, y = G3)) +
+  geom_point(color="blue") +  
+  geom_smooth(method = "lm", color = "red", linetype = "dashed") +  # Trend line
+  labs(title = "Relationship Between Absences and Grades",
+       x = "Number of Absences",
+       y = "Grade") +
+  theme_minimal()
+
+
+```
+
+
+## Visualization: Impact of school support on final grades
+
+*schoolsup - extra educational support (binary: yes or no)*
+
+We created a box plot to examine the impact of school support (schoolsup) on final grades (G3). The plot shows the distribution of final grades for students who received school support compared to those who did not. This visualization helps us assess whether school support is associated with differences in student performance.
+```{r}
+# Box Plot: Impact of schoolsup on final grades
+ggplot(data, aes(x = schoolsup, y = G3, fill = schoolsup)) +
+  geom_boxplot() +
+  labs(title = "Impact of School Support on Final Grades", 
+       x = "School Support (schoolsup)", 
+       y = "Final Grades (G3)") +
+  theme_minimal()
+```
+
+## Visualization: Distribution of internet access by different schools 
+*- school - student's school (binary: 'GP' - Gabriel Pereira or 'MS' - Mousinho da Silveira)*
+
+*- internet - Internet access at home (binary: yes or no)*
+
+We visualized the distribution of internet access across different schools using a stacked bar chart. The chart illustrates the proportions of students with and without internet access, with colors representing the two categories. This allows us to compare internet access availability between schools and identify potential disparities.
+```{r}
+ggplot(data, aes(x = school, fill = internet)) +
+  geom_bar(position = "stack") +
+  theme_minimal() +
+  scale_fill_manual(values = c("skyblue", "salmon")) +
+  labs(title = "Proportion of Internet Access Across Schools", x = "School", y = "Number of Students", fill = "Internet Access")
+
+```
+
+## Visualization: Correlation matrix of Dataset
+
+We calculated a correlation matrix for the numeric variables in our dataset and visualized it using a color-coded plot. Strong positive correlations are displayed in shades of red, while strong negative correlations are shown in blue, with white indicating little to no correlation. This visualization helps us identify key relationships between variables and assess potential multicollinearity.
+
+```{r}
+# calculate correlation matrix
+correlation_matrix <- cor(data[sapply(data, is.numeric)])
+# use corrplot to display correlation matrix
+corrplot(correlation_matrix, method = "color", 
+         type = "upper", 
+         tl.col = "black", tl.srt = 45, 
+         col = colorRampPalette(c("blue", "white", "red"))(200),
+         title = "Correlation Matrix of Dataset")
+```
+
+
+
+
